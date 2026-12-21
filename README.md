@@ -1,26 +1,36 @@
-# Asking questions about a PDF
+# PDF retrieval experiments
 **Python · LangChain · Ollama · FAISS · Chroma**
 
-Two command-line experiments use the same local models to answer questions about a PDF. The useful comparison is which passages each index brings back for the same question.
+How does the choice of vector store affect the evidence supplied to a language model? These two command-line prototypes use a common document pipeline so you can inspect the retrieved passages for the same question.
 
-## Follow a question
+| Implementation | Index behaviour |
+| --- | --- |
+| [FAISS](RAGwithFAISS.py) | Saves an index locally and loads it again before retrieval. Only load an index you created and trust. The script enables unsafe deserialization. |
+| [Chroma](RAGwithChroma.py) | Writes to a persistent local collection. Use a fresh working directory for each comparison to avoid mixing runs. |
 
-1. Load a text-based PDF using PyPDFLoader and split the text with SemanticChunker.
-2. Embed the chunks with `nomic-embed-text` and store them in [FAISS](RAGwithFAISS.py) or [Chroma](RAGwithChroma.py).
-3. Retrieve passages and pass context to `llama3` through Ollama.
+## Pipeline
 
-## Local experiment
+PyPDFLoader reads the document. SemanticChunker splits the text, `nomic-embed-text` embeds it, and the script combines retrieved passages into a prompt for `llama3`.
 
-Use a fresh Python environment with LangChain, its community and experimental packages, PyPDF, FAISS CPU and ChromaDB. These scripts use older LangChain import paths. Dependency versions are unpinned. Start Ollama before running either script.
+## Reproducing the experiment
+
+Use a text-based sample PDF, a running Ollama service and an isolated Python environment. Dependencies include PyPDF, LangChain Core, Community and Experimental, FAISS CPU and ChromaDB. The imports use older LangChain interfaces and versions are unpinned.
 
 ```bash
 ollama pull nomic-embed-text
 ollama pull llama3
 python RAGwithFAISS.py
-# Repeat with the same file and questions
 python RAGwithChroma.py
 ```
 
-Enter the PDF path when prompted. Type `exit` to finish a session. Use a public sample document and try a direct fact, a paraphrase and a question the document cannot answer. Record the source page and whether the answer is supported. No performance ranking is assumed.
+Enter a PDF path at the prompt. Use `exit` to end each session.
 
-[main1.py](main1.py) is a separate FastAPI experiment with session, upload and question endpoints. Keep it local while evaluating it.
+**Compatibility caveat.** Both scripts pass a precomputed embedding into `retriever.invoke`. LangChain text retrievers generally expect a query string. If retrieval fails, check the installed interface and use the original question for text retrieval or a compatible vector-search method for embeddings. Resolve this before comparing results.
+
+## Evaluation checklist
+
+1. Choose a fact on a known page, a paraphrase and a question the PDF cannot answer.
+2. Inspect the returned documents before the script joins their text. Record the source page and relevant passage for each query.
+3. Compare evidence coverage and unsupported statements separately. A fluent answer alone tells you little about retrieval quality.
+
+[main1.py](main1.py) contains a separate FastAPI prototype for sessions, uploads and questions. Evaluate it locally with synthetic data. No benchmark or production deployment is claimed.
