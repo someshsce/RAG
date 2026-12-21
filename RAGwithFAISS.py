@@ -1,4 +1,3 @@
-import os
 import asyncio
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.embeddings import OllamaEmbeddings
@@ -8,61 +7,43 @@ from langchain_community.chat_models import ChatOllama
 from langchain_core.output_parsers import StrOutputParser
 from langchain_core.prompts import ChatPromptTemplate
 
-##############################################################################################################################
-#                                        Initialize the Variables and Paths for the PDF                                      #
-##############################################################################################################################
-file_path = input(r"Enter the path to the PDF file: ")
-db_path = "./faiss_index"
 
-##############################################################################################################################
-#                                   Extract the Text from the PDF and save into a txt file                                   #
-##############################################################################################################################
-async def extract_text():
-    loader = PyPDFLoader(file_path, extract_images=True)
+async def extract_text(file_path):
+    loader = PyPDFLoader(file_path)
     pages = loader.load()
     return pages
 
-##############################################################################################################################
-#                                Creating the Embeddings & Splitting the Document into Chunks                                #
-##############################################################################################################################
-async def process_documents():
-    pages = await extract_text()
+async def process_documents(file_path):
+    pages = await extract_text(file_path)
     embeddings = OllamaEmbeddings(model="nomic-embed-text")
 
     text_splitter = SemanticChunker(embeddings, breakpoint_threshold_type="percentile")
-    docs = text_splitter.create_documents([pages])
+    pages = [page for page in pages if page.page_content.strip()]
+    if not pages:
+        raise ValueError("No readable text found. Use a text PDF or run OCR first.")
+    docs = text_splitter.split_documents(pages)
     return docs, embeddings
 
-##############################################################################################################################
-#                                                  Save and load a FAISS Index                                               #
-##############################################################################################################################
 async def setup_faiss_index(docs, embeddings):
     db = await FAISS.afrom_documents(docs, embeddings)
-    db.save_local(db_path)
-    new_db = FAISS.load_local(db_path, embeddings, allow_dangerous_deserialization=True)
-    return new_db
+    return db
 
-##############################################################################################################################
-#                                                        Chat Model                                                          #
-##############################################################################################################################
 llm = ChatOllama(model="llama3")
 prompt = ChatPromptTemplate.from_template("{context}\n\n{topic}")
 chain = prompt | llm | StrOutputParser()
 
-##############################################################################################################################
-#                       Embedding the Query then Retriving it and Processing it through the ChatModel                        #
-##############################################################################################################################
-async def query_pdf(new_db, query, embeddings):
-    query_embedding = await embeddings.aembed_query(query)
+async def query_pdf(new_db, query):
     retriever = new_db.as_retriever()
-    docs = retriever.invoke(query_embedding)
+    docs = await retriever.ainvoke(query)
     context = "\n\n".join([doc.page_content for doc in docs])
     
     async for chunk in chain.astream({"context": context, "topic": query}):
         print(chunk, end="", flush=True)
+    print()
 
 async def main():
-    docs, embeddings = await process_documents()
+    file_path = input("Enter the path to the PDF file: ").strip()
+    docs, embeddings = await process_documents(file_path)
     new_db = await setup_faiss_index(docs, embeddings)
     
     try:
@@ -71,16 +52,13 @@ async def main():
             if user_query.lower() == 'exit':
                 print("Exiting the chat. Goodbye!")
                 break
-            await query_pdf(new_db, user_query, embeddings)
+            await query_pdf(new_db, user_query)
 
     except asyncio.CancelledError:
         print("Process was cancelled. Shutting down gracefully.")
     except Exception as e:
         print(f"An error occurred: {e}")
 
-##############################################################################################################################
-#                                                    Run the Main Function                                                   #
-##############################################################################################################################
 if __name__ == "__main__":
     try:
         asyncio.run(main())
