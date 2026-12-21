@@ -35,4 +35,4 @@ Run `python -m unittest -v test_retrieval` for offline checks of document handli
 2. Inspect the returned documents before the script joins their text. Record the source page and relevant passage for each query.
 3. Compare evidence coverage and unsupported statements separately. A fluent answer alone tells you little about retrieval quality.
 
-[main1.py](main1.py) contains a separate FastAPI prototype for sessions, uploads and questions. The index is shared in process, so restrict this prototype to one local user and synthetic data. No benchmark or production deployment is claimed.
+[main1.py](main1.py) contains a separate FastAPI prototype for sessions, uploads and questions. Unlike the CLI examples, this prototype still saves and reloads a serialized FAISS index and shares state across requests. Do not expose it as a service or load untrusted files. Use the CLI for the demonstration. No benchmark or production deployment is claimed.
